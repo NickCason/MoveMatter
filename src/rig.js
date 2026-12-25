@@ -36,6 +36,7 @@ export class Rig {
   /** Calm water to the mark, everything forgotten. */
   clear(x = this.x) {
     this.x = this.s = x
+    this.take = (this.take || 0) + 1
     this.v = this.a = 0
     this.last = [x, x]
     this.t = 0
@@ -176,17 +177,19 @@ export class Rig {
     // Marks on the stone: while something flies, and dried now and then
     if (this.airborne) this.stage.splash(this.x, 0.9993, want)
     else if (!((this._dry = (this._dry || 0) + 1) % 40)) this.stage.splash(this.x, 0.97)
-    this.water.measure(this.t)
+    // What the card has measured comes back a little late. What was asked before the tank was filled anew belongs to the run before.
+    this.water.measure([this.take, this.t])
     this.water.poll(
-      (y, t) => this._read(y, t),
-      (c) => {
+      (y, [take, t]) => take === this.take && this._read(y, t),
+      (c, take) => {
+        if (take !== this.take) return
         this.airborne = c.air > 0
         this.lost = c.spilt
         this.spilt = this.run ? Math.max(0, c.spilt - this.run.spilt0) : c.spilt
       }
     )
     // a wave near the rim, or anything already in the air: keep count
-    if (!((this._n = (this._n || 0) + 1) % (this.airborne || this.level + this.size > this.water.H * 0.8 ? 5 : 20))) this.water.measureCount()
+    if (!((this._n = (this._n || 0) + 1) % (this.airborne || this.level + this.size > this.water.H * 0.8 ? 5 : 20))) this.water.measureCount(this.take)
   }
 
   _doze(dt) {
