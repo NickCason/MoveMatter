@@ -17,7 +17,7 @@ export function ask(tank, r, after = 0) {
 }
 
 /** The quickest move that arrives calm, for a machine that can do no more than speed v and push a. */
-export function quickest(tank, { d, v, a }, calm = CALM) {
+export function quickest(tank, { d, v, a }, calm = 0.003) {
   let best = null
   const T1 = beat(tank.L, tank.depth), free = tank.rim - tank.depth
   for (const pushes of [1, 2, 3])
@@ -91,11 +91,11 @@ export const bench = {
       D.pushes.set(R.pushes)
       setTimeout(run, t && Object.keys(t).length ? 420 : 0)
     }
-    D.d = dial({ name: 'How far', min: 0.2, max: 0.8, step: 0.05, value: R.d, colour: 'speed', show: (v) => mm(v), oninput: (v) => (R.d = v), onchange: () => { A.rig.goal = A.rig.start + R.d; A.stage.write((k, m) => A.print(k, m, A.idea)) } })
+    D.d = dial({ name: 'How far', min: 0.2, max: 0.8, step: 0.05, value: R.d, colour: 'speed', show: (v) => mm(v), oninput: (v) => (R.d = v), onchange: () => { A.rig.goal = A.rig.start + R.d; A.paper() } })
     D.v = dial({ name: 'Top speed', min: 0.1, max: 1.6, step: 0.02, value: R.v, colour: 'speed', show: (v) => `${v.toFixed(2)} m/s`, oninput: (v) => (R.v = v) })
-    D.a = dial({ name: 'How hard it pushes', min: 0.3, max: 8, step: 0.1, value: R.a, colour: 'push', show: (v) => `${v.toFixed(1)} m/s²`, oninput: (v) => (R.a = v) })
-    D.soft = dial({ name: 'The push comes on', min: 0, max: 1.2, step: 0.01, value: R.soft, colour: 'push', show: (v) => (v < 0.01 ? 'at once' : `over ${sec(v)}`), oninput: (v) => (R.soft = v) })
-    D.L = dial({ name: 'Length of the tank', min: 200, max: 700, step: 20, value: A.rig.tank.L * 1000, colour: 'wave', show: (v) => `${v} mm`, onchange: (v) => A.refit('length', { L: v / 1000 }) })
+    D.a = dial({ name: 'How hard', min: 0.3, max: 8, step: 0.1, value: R.a, colour: 'push', show: (v) => `${v.toFixed(1)} m/s²`, oninput: (v) => (R.a = v) })
+    D.soft = dial({ name: 'Comes on', min: 0, max: 1.2, step: 0.01, value: R.soft, colour: 'push', show: (v) => (v < 0.01 ? 'at once' : `over ${sec(v)}`), oninput: (v) => (R.soft = v) })
+    D.L = dial({ name: 'Tank length', min: 200, max: 700, step: 20, value: A.rig.tank.L * 1000, colour: 'wave', show: (v) => `${v} mm`, onchange: (v) => A.refit('length', { L: v / 1000 }) })
     D.depth = dial({ name: 'Water in it', min: 30, max: 160, step: 5, value: A.rig.tank.depth * 1000, colour: 'wave', show: (v) => `${v} mm`, onchange: (v) => A.refit('depth', { depth: v / 1000 }) })
     D.pushes = pick('Pushes', [[1, 'one'], [2, 'two'], [3, 'three']], R.pushes, (v) => (R.pushes = +v))
     D.matter = pick('Filled with', Object.entries(MATTER).map(([k, m]) => [k, m.name]), A.rig.matter, (m) => A.refit('matter', { matter: m }))

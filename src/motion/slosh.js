@@ -3,7 +3,9 @@
 // A tank pushed with a drives the odd modes only:  q_n'' + 2 z w_n q_n' + w_n^2 q_n = (4 / (n pi)) tanh(k_n h) a
 // (x from the rear wall, a forwards: the water climbs the rear wall.)
 export const G = 9.80665
-export const ZETA = 0.011 // how fast the simulated water dies down (measured with tools/tanks.mjs); real clean water rings longer
+/** How fast waves die down in here: from 50 mm to 5 mm in 13 s. In a real tank of this size it would take one to two minutes (friction at the glass alone gives 0.0025),
+ *  and nobody wants to wait that long. */
+export const ZETA = 0.024
 
 export function modes(L, depth, N = 5) {
   const m = []

@@ -12,6 +12,7 @@ uniform float uGlow;        // where along the track the light is centred
 uniform vec2 uScroll;       // how far wall and stone have run past
 const float ZW=-.30;        // the wall
 const float FOOT=.012;
+const float PRINT=10.51;    // log2 of its pixels to a metre
 vec3 lamp(vec2 p){          // the light itself: a big soft field, fading towards its edges
   vec2 q=vec2((p.x-uGlow)*.62,(p.y-.30)*.95);
   float f=1./(1.+dot(q,q)*1.15);
@@ -32,9 +33,10 @@ vec3 wall(vec2 p,float lod){
   }
   return c;
 }
-vec3 room(vec3 d){          // the dark side: a long soft lamp overhead and a little air
+vec3 room(vec3 d){          // the dark side: a long soft lamp overhead, a little air, and the sides of the room, which get some light from the wall
   float up=smoothstep(.25,.95,d.y),a=smoothstep(.45,.75,d.y)*(1.-smoothstep(.86,.97,d.y))*(1.-smoothstep(.35,.8,abs(d.x)));
-  return vec3(.020,.024,.028)+vec3(.05,.055,.06)*up+vec3(.95,.97,1.)*a*.55;
+  float side=(1.-smoothstep(.0,.65,d.z))*smoothstep(.25,.75,abs(d.x));
+  return vec3(.020,.024,.028)+vec3(.05,.055,.06)*up+vec3(.95,.97,1.)*a*.55+vec3(.21,.24,.25)*side;
 }
 vec3 stoneLit(vec3 p){return vec3(.012,.0135,.015);}
 vec3 world(vec3 o,vec3 d,float lod){
@@ -52,9 +54,16 @@ vec3 world(vec3 o,vec3 d,float lod){
   if(d.z<-1e-4){float t=(ZW-o.z)/d.z;vec3 p=o+d*t;if(p.y>FOOT)return wall(p.xy,lod);return vec3(.02);}
   return far;
 }
-vec3 mirror(vec3 o,vec3 d,float lod){                // what a metal sees: the same world, and a pale window behind whoever is looking
-  vec3 c=world(o,d,lod);float f=smoothstep(.05,.5,d.z);
-  return c+f*mix(vec3(.10,.11,.12),vec3(.72,.76,.80),smoothstep(-.25,.35,d.y)*(1.-smoothstep(.55,.95,abs(d.x+.15))));
+vec3 mirror(vec3 o,vec3 d,float lod){                // what is seen by way of the tank: the same world, and tall soft windows behind whoever is looking
+  vec3 c=world(o,d,lod);
+  if(d.z<.02)return c;
+  vec3 p=o+d*((2.4-o.z)/d.z);
+  float up=smoothstep(-.44,.06,p.y)*(1.-smoothstep(1.4,2.6,p.y)),pane=smoothstep(.10,.80,.5+.5*cos((p.x+.18)*4.2));
+  return c+smoothstep(.02,.4,d.z)*(vec3(.060,.068,.076)+vec3(.62,.66,.70)*up*(.42+.58*pane));
+}
+vec2 onWall(vec3 o,vec3 d){return o.xy+d.xy*((ZW-o.z)/min(d.z,-.02));}
+float wide(vec2 p,float lod){                       // a wave squeezes the print together: a pixel looks it up as coarsely as the piece of wall it covers
+  vec2 a=dFdx(p),b=dFdy(p);return clamp(.5*log2(max(max(dot(a,a),dot(b,b)),1e-12))+PRINT,lod,lod+3.5);
 }
 vec3 tone(vec3 c){          // to the screen: a soft shoulder, sRGB, and half a step of noise so that the light has no rings
   c=max(c,0.);c=c*(1.+c*.10)/(1.+c*.12);
@@ -155,9 +164,9 @@ void main(){
   else if(m==5){base=vec3(.02);gloss=6.;F0=.03;}
   else if(m==6){base=vec3(.78);gloss=5.;}
   float f=1.-max(dot(-v,n),0.),f5=f*f*f*f*f;
+  vec3 t=normalize(mix(v,refract(v,n,.66),.8));float lod=wide(onWall(vP,t),uLod+1.);
   if(m==4){                                                                   // the edge of a pane: light runs along inside it
-    vec3 t=refract(v,n,.66);
-    vec3 c=world(vP,normalize(mix(v,t,.8)),uLod+1.)*vec3(.80,.95,.91)*.92+world(vP,r,uLod+2.)*(.05+.95*f5)*.7;
+    vec3 c=world(vP,t,lod)*vec3(.80,.95,.91)*.92+world(vP,r,uLod+2.)*(.05+.95*f5)*.7;
     o=vec4(tone(c),1.);return;
   }
   vec3 s=world(vP+n*.002,r,uLod+gloss);
@@ -212,13 +221,14 @@ void main(){
 
 export const TANK_V = `${CAMERA}
 uniform vec3 uLo,uHi;
+uniform vec2 uAside;        // a part of a pixel: each look from a slightly different place
 out vec3 vP;
 void main(){                                          // the box, its six faces
   int i=gl_VertexID,f=i/6,k=i%6;
   vec2 q=k==0?vec2(0.,0.):k==1||k==3?vec2(1.,0.):k==2||k==5?vec2(0.,1.):vec2(1.,1.);
   vec3 c=f==0?vec3(q,1.):f==1?vec3(1.-q.x,q.y,0.):f==2?vec3(1.,q.y,1.-q.x):f==3?vec3(0.,q.y,q.x):f==4?vec3(q.x,1.,1.-q.y):vec3(q.x,0.,q.y);
   vP=mix(uLo,uHi,c);
-  gl_Position=uVP*vec4(vP,1.);
+  gl_Position=uVP*vec4(vP,1.);gl_Position.xy+=uAside*gl_Position.w;
 }`
 
 export const TANK_F = `${WORLD}
@@ -233,10 +243,8 @@ in vec3 vP;out vec4 o;
 vec3 over(vec3 d){return 1./vec3(d.x==0.?1e-6:d.x,d.y==0.?1e-6:d.y,d.z==0.?1e-6:d.z);}
 float phi(vec3 q){return textureLod(uFine,q/uN,0.).r;}
 vec2 both(vec3 q){return textureLod(uFine,q/uN,0.).rg;}
-vec3 slope(vec3 q){
-  const float e=.9;
-  vec3 g=vec3(phi(q+vec3(e,0.,0.))-phi(q-vec3(e,0.,0.)),phi(q+vec3(0.,e,0.))-phi(q-vec3(0.,e,0.)),phi(q+vec3(0.,0.,e))-phi(q-vec3(0.,0.,e)));
-  return g/max(length(g),1e-5);
+vec3 rise(vec3 q,float e){                             // which way it thins out: nothing deep inside, where every place is alike
+  return vec3(phi(q+vec3(e,0.,0.))-phi(q-vec3(e,0.,0.)),phi(q+vec3(0.,e,0.))-phi(q-vec3(0.,e,0.)),phi(q+vec3(0.,0.,e))-phi(q-vec3(0.,0.,e)));
 }
 float fresnel(float c,float eta){                     // how much is mirrored, for light going from a stuff eta times as dense
   float g=eta*eta-1.+c*c;if(g<=0.)return 1.;g=sqrt(g);
@@ -264,11 +272,11 @@ void main(){
   bool glass=(uEye+d*t0).y<uRimY&&n0.y<.5;
   if(glass){float R=fresnel(abs(dot(d,n0)),1.5);sum=room(reflect(d,n0))*R*.9;T=(1.-R)*vec3(.975,.992,.985);}
   float f=phi(q),first=-1.,gone=0.,lod=uLod;
-  bool wet=f<0.,metal=uMetal>.5,ended=false,shiny=false;
+  bool wet=f<0.,metal=uMetal>.5,ended=false;
   vec3 at=vP,p2=vec3(0.),d2=vec3(0.,1.,0.),T2=vec3(0.);
   if(wet&&metal){                                                             // metal shows no inside, only its skin against the glass
-    vec3 n=slope(q);n=normalize(mix(n0,dot(n,d)>0.?-n:n,smoothstep(-.9,-.1,f)*.35+.02));
-    d=reflect(d,n);T*=uBody;lod=uLod+1.6;ended=shiny=true;first=0.;
+    vec3 n=normalize(n0+rise(q,.9)*smoothstep(-.55,.0,f)*smoothstep(.5,2.,q.y)*.8);   // pressed flat; only its shoulder is round
+    d=reflect(d,n);T*=uBody;lod=uLod+1.6;ended=true;first=0.;
   }else if(wet&&glass)d=bend(d,n0,.7502);
   int legs=ended?0:uTurns.x;
   for(int leg=0;leg<legs;leg++){
@@ -291,10 +299,10 @@ void main(){
     }
     q+=d*t;at=uLo+q*uCell;
     if(hit){
-      vec3 n=slope(q);if(dot(n,d)>0.)n=-n;
+      vec3 n=rise(q,metal?2.1:.9);n/=max(length(n),1e-5);if(dot(n,d)>0.)n=-n;
       float c=-dot(n,d),R=fresnel(c,wet?.7502:1.333);
       vec3 r=reflect(d,n),through=bend(d,n,wet?1.333:.7502);
-      if(metal){d=r;T*=uBody*(1.-.08*c);lod=uLod+1.2;shiny=ended=true;break;}
+      if(metal){d=r;T*=uBody*(1.-.08*c);lod=uLod+1.2;ended=true;break;}
       bool back=R>.55;vec3 other=back?through:r;float W=back?1.-R:R;
       if(back&&!wet)sum+=T*W*lamp(at.xy)*exp(uDye*-.11)*.8;                   // into the water at a graze: its colour is enough
       else if(!back&&wet)sum+=T*W*vec3(.10,.13,.15);
@@ -320,9 +328,10 @@ void main(){
     }
     if(max(T.x,max(T.y,T.z))<.02)break;
   }
-  vec3 far=shiny?mirror(at,d,lod):world(at,d,lod);
+  lod=wide(onWall(at,d),lod);float lod2=wide(onWall(p2,d2),uLod+1.6);
+  vec3 far=mirror(at,d,lod);
   sum+=T*(own.x>0.?own:ended?far:far*.6);
-  if(T2.x+T2.y+T2.z>.003)sum+=T2*world(p2,d2,uLod+1.6);
+  if(T2.x+T2.y+T2.z>.003)sum+=T2*mirror(p2,d2,lod2);
   o=vec4(tone(sum*uDim),1.);
   vec4 z=uVP*vec4(uEye+normalize(vP-uEye)*(t0+max(first,0.)*uCell+(first<0.?1.:0.)),1.);   // spray inside the tank stands before or behind the water
   gl_FragDepth=clamp(z.z/z.w*.5+.5,0.,1.);
@@ -335,6 +344,7 @@ export const DROP_V = `${CAMERA}
 uniform ivec4 uG;uniform ivec2 uT;
 uniform sampler2D uP,uPhi,uA,uB;
 uniform vec3 uLo,uEye;uniform float uCell,uPx,uBlur;
+uniform vec4 uPart;         // the part of the screen this picture covers: its middle, and how many times it goes into the whole
 flat out vec4 vD;flat out float vR;
 float phi(vec3 q){ivec3 c=ivec3(q);if(q.x<0.||q.y<0.||q.z<0.||c.x>=uG.x||c.y>=uG.y||c.z>=uG.z)return 1.;return texelFetch(uPhi,ivec2(c.z%uG.w,c.z/uG.w)*uT+1+c.xy,0).r;}
 void main(){
@@ -348,7 +358,7 @@ void main(){
   vec2 go=vec2(texelFetch(uA,t,0).x,texelFetch(uB,t,0).x)*uBlur;            // how far it flies while the shutter is open
   float l=min(length(go),r*4.);
   vR=r;vD=vec4(l>1e-6?normalize(go):vec2(1.,0.),l*.5/r,1.+l*.5/r);
-  gl_Position=uVP*vec4(at,1.);
+  gl_Position=uVP*vec4(at,1.);gl_Position.xy=(gl_Position.xy-uPart.xy*gl_Position.w)*uPart.zw;
   gl_PointSize=clamp(2.*(r+l*.5)*uPx/gl_Position.w,1.,90.);
 }`
 export const DROP_F = `
@@ -363,22 +373,28 @@ void main(){
 export const SPRAY_F = `${WORLD}
 uniform sampler2D uThick;uniform vec2 uPix;uniform mat4 uInv;
 uniform vec3 uDye,uBody;uniform float uMetal,uMilk,uSpan;
+uniform vec4 uPart;uniform float uFiner;                                    // how much finer than the screen it is, in halvings
 in vec2 vUv;out vec4 o;
+vec3 chrome(vec3 p,vec3 r){                          // what a drop mirrors, without the detail: windows in front, the wall behind, the stone below
+  vec3 front=vec3(.07,.08,.09)+vec3(.60,.64,.68)*smoothstep(-.40,.45,r.y)*(1.-smoothstep(.55,1.,r.y));
+  return mix(front,lamp(p.xy)*(.05+.90*smoothstep(-.55,.0,r.y)),smoothstep(.35,-.35,r.z));
+}
 void main(){
-  float far=textureLod(uThick,vUv,3.).r,l=smoothstep(.8,5.,far)*1.9,t=textureLod(uThick,vUv,l).r;   // single drops stay sharp, a crowd of them is smoothed
-  if(t<.3)discard;
+  float far=textureLod(uThick,vUv,3.+uFiner).r,melt=smoothstep(.8,5.,far)*1.9,l=uFiner+melt,t=textureLod(uThick,vUv,l).r;   // single drops stay sharp, a crowd of them is smoothed
+  if(t<.2)discard;
   vec2 e=uPix*exp2(l);
   float x=(textureLod(uThick,vUv+vec2(e.x,0.),l).r-textureLod(uThick,vUv-vec2(e.x,0.),l).r)*exp2(-l),y=(textureLod(uThick,vUv+vec2(0.,e.y),l).r-textureLod(uThick,vUv-vec2(0.,e.y),l).r)*exp2(-l);
-  vec4 f=uInv*vec4(vUv*2.-1.,1.,1.);vec3 d=normalize(f.xyz/f.w-uEye),p=uEye+d*(-uEye.z/d.z);
+  vec4 f=uInv*vec4(uPart.xy+(vUv*2.-1.)/uPart.zw,1.,1.);vec3 d=normalize(f.xyz/f.w-uEye),p=uEye+d*(-uEye.z/d.z);
   vec2 g=vec2(x,y)*.001/uSpan;                                               // slope of the water, metres to a metre
   vec3 n=normalize(vec3(-g*.9,1.));
   float c=n.z,F=1.-c;F=F*F*F*F*F;F=.03+.97*F;
   vec3 r=reflect(d,n),b=normalize(d-vec3(n.xy,0.)*.62);
-  vec3 col=uMetal>.5?mirror(p,r,uLod+2.5)*uBody:world(p,b,uLod+1.2)*exp(-uDye*min(t*.0026,.2))*(1.-.42*(1.-c))*(1.-F)+world(p,r,uLod+3.)*F*.8;
+  vec3 lit=mix(lamp(p.xy)*(.34+.66*smoothstep(-.75,.0,b.y)),world(p,b,uLod+1.2),.15+.85*melt/1.9);   // a drop by itself is too small to show the print
+  vec3 col=uMetal>.5?chrome(p,r)*uBody:lit*exp(-uDye*min(t*.0026,.2))*(1.-.42*(1.-c))*(1.-F)+chrome(p,r)*F*.8;
   if(uMetal<.5)col=mix(col,lamp(p.xy)*exp(-uDye*min(t*.0026,.2)),.3);          // light that has gone round inside
   col=mix(col,uBody*lamp(p.xy)*.85,min(uMilk*t*.004,1.));
   col+=vec3(.9)*pow(max(dot(r,normalize(vec3(-.25,.8,.55))),0.),60.)*.6;
-  o=vec4(tone(col),smoothstep(.3,.3+.35*(1.+l),t));                       // water has a skin: it begins all at once
+  o=vec4(tone(col),smoothstep(.2,.2+max(.35*(1.+melt),length(vec2(x,y))*exp2(uFiner)*.8),t));                       // water has a skin: it begins all at once, within the width of a pixel
 }`
 
 /** Drops that land leave a mark on the stone. */

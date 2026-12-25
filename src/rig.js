@@ -4,11 +4,11 @@ import { MATTER } from './matter.js'
 import { at, recorded } from './motion/move.js'
 import { modes } from './motion/slosh.js'
 
-export const CALM = 0.003 // m: from here on the water counts as calm
+export const CALM = 0.005 // m: from here on the water counts as calm, flat enough for a lid
 const REC = 1 / 120 // a move made by hand is written down this often
 
 export class Rig {
-  constructor(gl, stage, [brisk = true, budget = 250000] = []) {
+  constructor(gl, stage, { brisk = true, budget = 250000 } = {}) {
     Object.assign(this, { gl, stage, tank: { L: 0.4, H: 0.2, D: 0.16, depth: 0.12 }, matter: 'water', start: -0.4, goal: 0.4, rate: 1, brisk, budget, on: {} })
     this.x = this.s = this.start // where it is seen, and where it is along the track
     this.v = this.a = 0

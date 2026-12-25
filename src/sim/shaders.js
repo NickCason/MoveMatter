@@ -257,6 +257,7 @@ uniform sampler2D uP,uA,uB,uC,uU,uD,uS;
 uniform vec3 uF;          // force * dt
 uniform float uDt,uH,uKeep,uShift;   // uKeep: how much of its own motion a particle keeps; uShift: how far the tank moved, in cells
 uniform int uSeed;
+uniform float uSlow;      // what is left of the motion in the tank after this step
 uniform vec4 uFloor;      // how far below the inside of the tank are the carriage (x) and the stone (y); how far the carriage reaches out in x and z
 layout(location=0) out vec4 oP;
 layout(location=1) out vec4 oA;
@@ -306,7 +307,7 @@ void main(){
     vec3 v=vec3(a.x,b.x,c.x);
     vec3 d=flow(uD,x),own=vec3(A.x,B.x,C.x)+d;
     vec3 go=flow(uU,x+v*(uDt*.5/uH));
-    vec3 w=mix(v,own,uKeep);
+    vec3 w=mix(v,own,uKeep)*uSlow;
     vec3 r=dice(t);
     // Several particles on one spot would move as one for good. Where the water is packed too densely each takes a small step of its own.
     float packed=texelFetch(uS,at(clamp(ivec3(x),ivec3(0),M)),0).w;

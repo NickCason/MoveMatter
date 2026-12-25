@@ -7,9 +7,11 @@ export const BASE = 0.048 // height of the inside of the tank over the stone
 const PANE = 0.0045 // thickness of the glass
 const WALL = { x: -1.4, y: 0, w: 2.8, h: 0.7, px: 4096 } // the printed part of the wall, repeated along it
 
+const LOOKS = { 1: [[0, 0]], 2: [[-0.25, -0.25], [0.25, 0.25]], 4: [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]] } // parts of a pixel
+
 export class Stage {
   constructor(gl, canvas) {
-    Object.assign(this, { gl, canvas, eye: [0, 0.3, 2], vp: new Float32Array(16), dye: MATTER.water, grab: 0, scroll: 0, shutter: 1 / 90 })
+    Object.assign(this, { gl, canvas, eye: [0, 0.3, 2], vp: new Float32Array(16), dye: MATTER.water, grab: 0, scroll: 0, shutter: 1 / 90, looks: 1, ratio: 1 })
     const P = (v, f, n) => new Program(gl, v, f, n)
     this.prog = {
       wall: P(S.BACK_V, S.WALL_F, 'wall'),
@@ -307,21 +309,35 @@ export class Stage {
     gl.bindVertexArray(this.vao0)
     gl.enable(gl.CULL_FACE)
     prog.tank.use(world).set({ uLo: lo, uHi: hi, uN: [w.nx, w.ny, w.nz], uCell: w.h, uRimY: BASE + w.H, uFine: this.fine, uCol: w.col, uDye: d.dye, uBody: d.body, uMilk: d.milk, uMetal: d.metal, uDim: 1, uFroth: d.froth, uTurns: [6, 46] })
-    gl.drawArrays(gl.TRIANGLES, 0, 36)
+    // Edges of water are found by looking, not by drawing, so nothing smooths them: several looks from a fraction of a pixel aside do, each new one weighed into the mean.
+    gl.depthMask(false)
+    LOOKS[this.looks].forEach(([x, y], i) => {
+      if (i === 1) gl.enable(gl.BLEND)
+      if (i) (gl.blendColor(0, 0, 0, 1 / (i + 1)), gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA))
+      prog.tank.set({ uAside: [(2 * x) / canvas.width, (2 * y) / canvas.height] })
+      gl.drawArrays(gl.TRIANGLES, 0, 36)
+    })
+    gl.disable(gl.BLEND)
+    gl.depthMask(true)
     gl.disable(gl.CULL_FACE)
     gl.disable(gl.DEPTH_TEST)
-    if (drops) this.spray(world, lo)
+    if (drops) this.spray(world, lo, tankX)
   }
 
-  /** Water in flight. Drawn a little coarser than the screen when the screen is very fine. */
-  spray(world, lo) {
+  /** Water in flight. Its picture covers only the surroundings of the tank; so on a coarse screen it can be finer than the screen, and drops smaller than a pixel still count.
+   *  ratio: pixels of the picture to one of the page. */
+  spray(world, lo, tankX) {
     const { gl, water: w, prog, canvas, dye: d } = this,
-      k = Math.min(1, 1500 / Math.max(canvas.width, canvas.height)),
-      W = Math.round(canvas.width * k),
-      H = Math.round(canvas.height * k)
-    if (!this.thick || this.thick.w !== W || this.thick.h !== H) {
+      { width: cw, height: H } = canvas,
+      W = Math.min(cw, 2 * Math.round(((w.L / 2 + 0.8) * this.pxm) / this.dist)),
+      x = Math.max(0, Math.min(cw - W, Math.round(this.see(tankX, BASE)[0] * cw - W / 2))),
+      k = Math.min(this.ratio < 1.6 ? 2 : 1, Math.sqrt(1.5e6 / (W * H))),
+      tw = Math.round(W * k),
+      th = Math.round(H * k),
+      uPart = [(2 * x + W) / cw - 1, 0, cw / W, 1]
+    if (!this.thick || this.thick.w !== tw || this.thick.h !== th) {
       if (this.thick) (gl.deleteTexture(this.thick.t), gl.deleteFramebuffer(this.thickF.f))
-      this.thick = texture(gl, W, H, 'r16f', { linear: true, mips: true })
+      this.thick = texture(gl, tw, th, 'r16f', { linear: true, mips: true })
       this.thickF = target(gl, [this.thick])
     }
     bind(gl, this.thickF)
@@ -329,19 +345,18 @@ export class Stage {
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE)
-    prog.drop.use({ uVP: this.vp, uG: w.G.uG, uT: w.G.uT, uP: w.p[w.now][0], uA: w.p[w.now][1], uB: w.p[w.now][2], uBlur: this.shutter, uPhi: w.phi, uLo: lo, uEye: this.eye, uCell: w.h, uPx: this.pxm * k })
+    prog.drop.use({ uVP: this.vp, uG: w.G.uG, uT: w.G.uT, uP: w.p[w.now][0], uA: w.p[w.now][1], uB: w.p[w.now][2], uBlur: this.shutter, uPhi: w.phi, uLo: lo, uEye: this.eye, uCell: w.h, uPx: this.pxm * k, uPart })
     gl.drawArrays(gl.POINTS, 0, w.count)
     gl.bindTexture(gl.TEXTURE_2D, this.thick.t)
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.viewport(x, 0, W, H)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    prog.spray.use(world).set({ uThick: this.thick, uPix: [1 / W, 1 / H], uInv: this.inv, uDye: d.dye, uBody: d.body, uMetal: d.metal, uMilk: d.milk, uSpan: (2 * this.dist) / (this.pxm * k) })
+    prog.spray.use(world).set({ uThick: this.thick, uPix: [1 / tw, 1 / th], uInv: this.inv, uDye: d.dye, uBody: d.body, uMetal: d.metal, uMilk: d.milk, uSpan: (2 * this.dist) / (this.pxm * k), uPart, uFiner: Math.max(0, Math.log2(k)) })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     gl.disable(gl.BLEND)
   }
 }
-
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
   norm = (a) => {

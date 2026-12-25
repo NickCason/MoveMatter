@@ -17,18 +17,20 @@ export const IDEAS = [
   // ------------------------------------------------------------------ 1
   {
     id: 'carry', title: 'Carry it', wall: 'Don’t spill it.', flag: true, notes: { level: 1, crest: 1 }, hand: true, clock: true,
-    controls: (A) => [button('Start again', () => A.fresh())],
+    controls: (A) => [button('Start again', () => { if (A.page === 1) A.turn(0); A.fresh() })],
     strip: (A) => (A.rig.run ? { t0: A.rig.run.t0 - 0.15, span: A.span(), stop: A.rig.run.stop } : { scroll: 5 }),
     pages: [
       (A) => ({ h: 'Carry the water to the flag.', p: ['Take hold of the yellow grip and move the tank. Be quick about it, but the clock only stops when the water does.'], wait: 'run' }),
       (A) => {
-        const r = A.rig.run, still = A.rig.t - r.stop, w = A.rig.size
+        const r = A.rig.run
+        if (!r) return { ...A.idea.pages[0](A), stay: true }                      // the tank stands at the start again
+        const still = A.rig.t - r.stop, w = A.rig.size
         return {
           live: true,
           h: A.rig.spilt > 0.005 ? `You spilled ${pct(A.rig.spilt)} of it.` : r.calm != null ? 'And now it’s over.' : 'You stopped. The water didn’t.',
           p: [
             `The tank got there in {speed|${sec(r.T, 1)}}.` + (r.calm != null ? ` The water needed another {wave|${sec(Math.max(0.1, r.calm), 0)}} to lie flat.` : still < 1 ? ` It stands. The water is still swinging {wave|${mm(w)}} up and down the glass.` : ` It has stood still for {speed|${still.toFixed(0)} s} now, and the water still swings {wave|${mm(w)}} up and down the glass.`),
-            r.calm != null ? 'So how long did your move take? As long as the water says it did.' : 'Nobody is pushing it any more. But swinging water has almost nothing to stop it, so it goes on and on.'
+            r.calm != null ? 'So how long did your move take? As long as the water says it did. And this water is in a hurry: in a real tank of this size it would swing for a minute or two.' : 'Nobody is pushing it any more. But swinging water has almost nothing to stop it, so it goes on and on.'
           ]
         }
       },
@@ -84,14 +86,14 @@ export const IDEAS = [
     pages: [
       () => ({ h: 'First, push all at once.', p: ['The machine will speed the tank up, let it run, and brake it again. For now the push comes on in an instant, and it stops in an instant. Press Go and watch the glass.'], wait: 'told' }),
       (A) => {
-        const r = A.first || A.rig.run, l = lean(A.rig.water.L, 1.3)
+        const r = A.first || A.run, l = lean(A.rig.water.L, 1.3)
         return {
           h: 'It got flung.',
           p: [`Held steady, a push like this keeps the water {wave|${mm(l)}} up the glass. It went {wave|${mm(r.peak)}}. The push came out of nowhere, the water was late, and then it overshot.`, 'You know it from a car: it brakes, it stands, and your head snaps back. That isn’t the braking. It’s the braking *ending*, all at once.', 'Now let the push come on over about 0.8 s, and go again.'], wait: 'gentle'
         }
       },
       (A) => {
-        const a = A.first, b = A.gentle || A.rig.run, e = b.move.ease || 0
+        const a = A.first, b = A.gentle || A.run, e = b.move.ease || 0
         return {
           h: b.peak < (a ? a.peak * 0.8 : 1) ? 'Now it only leans.' : 'A little better.',
           p: [
@@ -112,7 +114,7 @@ export const IDEAS = [
     id: 'beat', title: 'It keeps time', wall: 'It keeps time.', notes: { level: 1, crest: 1, tick: 1 }, start: 0,
     enter: (A) => { A.nudges = new Set(); A.changed = null },
     controls: (A) => {
-      const L = dial({ name: 'Length of the tank', min: 200, max: 700, step: 20, value: A.rig.tank.L * 1000, colour: 'wave', show: (v) => `${v} mm`, onchange: (v) => A.refit('length', { L: v / 1000 }) }),
+      const L = dial({ name: 'Tank length', min: 200, max: 700, step: 20, value: A.rig.tank.L * 1000, colour: 'wave', show: (v) => `${v} mm`, onchange: (v) => A.refit('length', { L: v / 1000 }) }),
         D = dial({ name: 'Water in it', min: 30, max: 160, step: 5, value: A.rig.tank.depth * 1000, colour: 'wave', show: (v) => `${v} mm`, onchange: (v) => A.refit('depth', { depth: v / 1000 }) })
       return [button('Small nudge', () => A.nudge(0.35), 'go'), button('Big nudge', () => A.nudge(0.95), 'go'), L, D, pick('Filled with', Object.entries(MATTER).map(([k, m]) => [k, m.name]), A.rig.matter, (m) => A.refit('matter', { matter: m }))]
     },
@@ -167,18 +169,18 @@ export const IDEAS = [
     enter: (A) => { A.gap = 0.12; A.one = null; A.tried = 0 },
     move: (A) => copies(plan(house(A)), [[0, 0.5], [A.gap, 0.5]]),
     controls: (A) => [
-      button('Go', () => A.launch(A.idea.move(A), 'twice'), 'go'),
-      dial({ name: 'The second half comes', min: 0, max: 0.84, step: 0.01, value: A.gap, wide: true, colour: 'beat', show: (v) => (v < 0.01 ? 'together with the first' : `${sec(v)} later`), oninput: (v) => (A.gap = v) })
+      button('Go', () => { A.went = A.gap; A.launch(A.idea.move(A), 'twice') }, 'go'),
+      dial({ name: 'The second half comes', min: 0, max: 0.84, step: 0.01, value: A.gap, wide: true, colour: 'beat', show: (v) => (v < 0.01 ? 'with the first' : `${sec(v)} later`), oninput: (v) => (A.gap = v) })
     ],
     strip: (A) => { const m = A.idea.move(A), one = plan({ ...house(A) }), f = (g) => foresee(A.tankNow(), (t) => push(one, t - g) * 0.5, m.T, 2.4); return { ...A.planned(m), halves: A.memo(`h${A.gap}|${A.T1()}`, () => [f(0), f(A.gap)]) } },
-    told: (A, r) => { A.tried++; A.hit = r.left < 0.013 },
+    told: (A, r) => { A.tried++; r.gap = A.went; A.hit = r.left < 0.013 },
     pages: [
       () => ({ h: 'Fight a wave with a wave.', p: ['One push makes one wave. Cut the push in two halves, and each makes a smaller wave of its own: the two thin lines. The thick line is both together.', 'Pull the yellow handle until the thick line goes flat after the stop. Then press Go and see if the water agrees.'], wait: 'told' }),
       (A) => {
-        const r = A.rig.run, half = A.T1() / 2, one = A.memo('one' + A.T1(), () => plan(house(A)))
+        const r = A.run, half = A.T1() / 2, one = A.memo('one' + A.T1(), () => plan(house(A)))
         return A.hit
-          ? { h: 'Flat.', p: [`The first half started a wave. {beat|${sec(A.gap)}} later, just as that wave had turned over, the second half started the same wave the other way up. They met, and this is what was left: {wave|${mm(r.left)}}.`, `In one piece this move takes ${sec(one.T)}, and then you wait. In two halves it takes ${sec(r.T)}, and you’re done.`] }
-          : { h: `Still ${mm(r.left)} of wave.`, p: [`Your second half came ${A.gap < half ? 'too early' : 'too late'}. It has to arrive when the first wave stands exactly upside down. A whole swing takes {beat|${sec(half * 2)}}, so that is after half of it.`, 'Move the handle and go again.'], wait: 'hit' }
+          ? { h: 'Flat.', p: [`The first half started a wave. {beat|${sec(r.gap)}} later, just as that wave had turned over, the second half started the same wave the other way up. They met, and this is what was left: {wave|${mm(r.left)}}.`, `In one piece this move takes ${sec(one.T)}, and then you wait. In two halves it takes ${sec(r.T)}, and you’re done.`] }
+          : { h: `Still ${mm(r.left)} of wave.`, p: [`Your second half came ${r.gap < half ? 'too early' : 'too late'}. It has to arrive when the first wave stands exactly upside down. A whole swing takes {beat|${sec(half * 2)}}, so that is after half of it.`, 'Move the handle and go again.'], wait: 'hit' }
       },
       () => ({
         h: 'Cranes do this. So do 3D printers.',
@@ -197,9 +199,9 @@ export const IDEAS = [
     told: (A, r) => (r.name === 'raw' ? (A.raw = r) : (A.echo = r)),
     pages: [
       (A) => ({ h: A.taken ? 'This move is yours.' : 'This move was made by hand.', p: [A.taken ? `The machine wrote down how you carried the tank to the flag, all {speed|${sec(A.mine.T, 1)}} of it, wobbles and all. Let it play that back as it was.` : 'It’s an ordinary human one, wobbles and all. (Carry the tank to the flag in the first idea and yours will be here instead.) Let the machine play it back as it was.'], wait: 'told' }),
-      (A) => (A.echo && !A.raw ? A.idea.pages[2](A) : { h: `${mm((A.raw || A.rig.run).left)} of wave.`, p: [A.taken ? 'That’s you, faithfully copied.' : 'Faithfully copied.', 'Now give it an echo: the same move at half strength, and the same again half a beat later.'], wait: 'echo' }),
+      (A) => (A.echo && !A.raw ? A.idea.pages[2](A) : { h: `${mm((A.raw || A.run).left)} of wave.`, p: [A.taken ? 'That’s you, faithfully copied.' : 'Faithfully copied.', 'Now give it an echo: the same move at half strength, and the same again half a beat later.'], wait: 'echo' }),
       (A) => {
-        const e = A.echo || A.rig.run, r = A.raw
+        const e = A.echo || A.run, r = A.raw
         return { h: `Same hand. ${mm(e.left)}.`, p: [(r ? `It was {wave|${mm(r.left)}} before. ` : '') + 'Every wobble is still in there, twice. But each one now comes with its own opposite, half a beat behind.', 'The echo doesn’t know what your move was for, and it doesn’t have to. That’s the beauty of it: it mends *any* move, as long as the beat is right.'] }
       }
     ]

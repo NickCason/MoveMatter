@@ -2,6 +2,7 @@
 // Particles carry the water, a staggered grid makes it incompressible (APIC with a little of FLIP's memory).
 import { Program, texture, target, bind, upload, Readback, QUAD } from '../gl/gl.js'
 import * as S from './shaders.js'
+import { ZETA } from '../motion/slosh.js'
 
 export const G = 9.80665
 const SIDE = 512 // particles live in a SIDE x rows picture
@@ -21,6 +22,9 @@ export function sweeps(cells) {
   return { rho, n: 2 * Math.ceil(Math.acosh(6) / Math.acosh(1 / rho) / 2) }
 }
 
+/** How much of a wave the solver itself loses, by the number of steps in a second (measured with tools/bench.mjs, DT=). */
+const own = (steps) => 0.0029 + Math.max(0, steps - 43) * 9.1e-5
+
 export class Water {
   /** Lengths in metres: L along the travel, H to the rim, D across, depth of the water. */
   constructor(gl, { L = 0.4, H = 0.2, D = 0.16, depth = 0.12, n = 0, budget = 250000, head = 0.35, thick = 0, floor = [0.012, 0.048, 0.03, 0.01] } = {}) {
@@ -29,6 +33,7 @@ export class Water {
     this.iterations = 0 // 0: as many as the depth asks for
     this.keep = 0.3 // how much of its own motion a particle keeps (1: loses nothing, 0: only what the grid says)
     this.thick = thick // how thick it is: kinematic viscosity, m^2/s
+    this.damping = ZETA // how fast waves die: made the same whatever the step, so that the water takes the same time on every machine
     this.push = [0.15, 0, 1] // how much of an error in density is made good in one step; how much is let pass; how much of a thinning
     this.budget = budget
     this.shape({ L, H, D, depth, n, head, floor })
@@ -191,9 +196,12 @@ export class Water {
     this._slices(prog.project, f.u1, { uU: U, uPhi: this.phi, uQ: this.q[a], uS0: this.splat[0], uRho: 1 / this.rho, uF: F }, 1)
     this._slices(prog.extend, f.u2, { uU: this.u1, uD: this.du, uS: this.s1 }, 1)
     this._slices(prog.extend, f.u1, { uU: this.u2, uD: this.d2, uS: this.s2 }, 1)
+    const k = Math.PI / this.L,
+      w1 = Math.sqrt(G * k * Math.tanh(k * this.depth)),
+      slow = Math.exp(-2 * w1 * Math.max(0, this.damping - own(1 / dt)) * dt)
     const [P, A, B, C] = this.p[this.now]
     bind(gl, f.p[1 - this.now])
-    prog.move.use(g).set({ uP: P, uA: A, uB: B, uC: C, uU: this.u1, uD: this.du, uS: this.s1, uF: F, uDt: dt, uSeed: (this.seed = ((this.seed || 0) + 1) & 0xffff), uH: this.h, uKeep: this.thick > 1e-4 ? 0 : this.keep, uShift: shift / this.h, uFloor: this.floor })
+    prog.move.use(g).set({ uP: P, uA: A, uB: B, uC: C, uU: this.u1, uD: this.du, uS: this.s1, uF: F, uDt: dt, uSeed: (this.seed = ((this.seed || 0) + 1) & 0xffff), uH: this.h, uSlow: slow, uKeep: this.thick > 1e-4 ? 0 : this.keep, uShift: shift / this.h, uFloor: this.floor })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     this.now = 1 - this.now
   }

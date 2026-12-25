@@ -57,7 +57,7 @@ export class Notes {
       for (const s of ['rear', 'front']) this.keep[s] = Math.max(rig[s], this.keep[s] - dt * 0.05 - this.keep[s] * dt * 0.9)
       const side = this.keep.front >= this.keep.rear ? 'front' : 'rear', h = this.keep[side], s = side === 'front' ? 1 : -1
       if (h > 0.004) {
-        const y = BASE + rig.level + h, [a, b] = this.at(x + s * (X + 0.006), y, Z), [c] = this.at(x + s * (X + 0.034), y, Z)
+        const y = BASE + rig.level + h, [a, b0] = this.at(x + s * (X + 0.006), y, Z), [c] = this.at(x + s * (X + 0.034), y, Z), b = Math.max(b0, 66)   // a jet may go higher than the page has room
         k.strokeStyle = dark; k.lineWidth = 3; k.beginPath(); k.moveTo(a, b); k.lineTo(c, b); k.stroke()
         const word = `${Math.round(h * 1000)} mm up`, fits = s > 0 ? c + 90 < this.w : c - 90 > 0
         if (fits) this.text(word, c + s * 7, b, dark, small, s > 0 ? 'left' : 'right')

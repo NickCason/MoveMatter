@@ -24,19 +24,20 @@ On a phone there is one more: **In your hand**, where the phone itself is the ta
 - **It is checked against the textbook.** The beat of a tank follows from its length and depth, `T = 2π / √(g k tanh(k h))` with `k = π / L`. In tanks from 200 to 800 mm long, filled 40 mm and deeper, the simulated water keeps to that within 2 %, mostly within 1 %; small waves in the smallest tank are 4 % off, and so is anything where the wave is no longer small beside the depth, which the formula does not cover. The lean under a steady push is within 3 %. `tools/bench.mjs`, `tools/tanks.mjs`
 - **A quick model runs beside it**: the first three waves of a rectangular tank as damped oscillators. It draws the dotted forecasts and answers every "what if" in a fraction of a millisecond. It is good for small and middling waves; big ones climb higher than it says, and the page shows both. `src/motion/slosh.js`
 - **Moves are exact.** A move is a list of steps in acceleration or in how fast that changes; easing and shaping are operations on that list. `src/motion/move.js`
-- **The picture** is drawn by following one path of light per pixel through glass and water to the printed wall behind it. `src/render/`
-- No libraries, no server, nothing is sent anywhere. The page is about 45 kB of code and one font.
+- **The picture** is drawn by following paths of light through glass and water to the printed wall behind them, up to four for each pixel, so that edges are smooth. `src/render/`
+- **It keeps pace with the machine.** The page watches how long its pictures take and whether the graphics card has time to spare, and asks for more or less: sharpness, particles, paths of light, steps in time. What it had to give up it takes back when it can. None of it changes when the water does what. `src/pace.js`
+- No libraries, no server, nothing is sent anywhere. The page is about 50 kB of code and one font.
 
 ### What is not real
 
-The simulated water comes to rest a little sooner than clean water in a real glass tank would, spray is coarser than in life, and there is no surface tension. Honey is as thick as honey; coffee and mercury differ from water in looks only, which for sloshing is very nearly true.
+The simulated water is in a hurry to lie still: a wave of 50 mm is down to 5 mm after about 13 seconds. In a real glass tank of this size that takes one to two minutes (friction at the glass alone gives a damping ratio of 0.25 %; here it is set to 2.4 % and comes out between 2.2 and 3.3 %, depending on the tank and the machine). The first page says so. Apart from that, spray is coarser than in life, and there is no surface tension. Honey is as thick as honey; coffee and mercury differ from water in looks only, which for sloshing is very nearly true.
 
 ## Running it
 
 ```
 npm install
 npm run dev        # http://127.0.0.1:5330
-npm test           # the moves, the quick model, the coach
+npm test           # the moves, the quick model, the coach, the pace
 npm run build      # into dist/
 ```
 
@@ -47,6 +48,9 @@ node tools/bench.mjs all     # calm, ringing, leaning, against the textbook
 node tools/tanks.mjs         # eight different tanks
 node tools/moves.mjs         # planned moves in the water, beside the forecast
 node tools/pace.mjs          # time to the first picture, frame times
+node tools/visit.mjs         # a visitor goes through all nine
+node tools/byeye.mjs         # the first one, played by sight
+node tools/monkey.mjs        # presses everything in any order and tells of errors
 ```
 
 ## Sources

@@ -30,7 +30,7 @@ h1 { font-size: 21px; font-weight: 800; letter-spacing: -0.012em; }
 #hint.on { opacity: 1; }
 
 /* below it, on black: what is said, and what can be done */
-#panel { display: grid; grid-template-columns: minmax(330px, 33rem) minmax(0, 1fr); gap: 0 clamp(28px, 4vw, 84px); padding: 14px var(--edge) 6px; height: clamp(286px, 40vh, 400px); background: #000; }
+#panel { display: grid; grid-template-columns: minmax(330px, min(33rem, 40vw)) minmax(0, 1fr); gap: 0 clamp(28px, 4vw, 84px); padding: 14px var(--edge) 6px; height: clamp(286px, 40vh, 400px); background: #000; }
 body.bench #panel { height: clamp(330px, 50vh, 520px); }
 #talk { display: flex; flex-direction: column; min-height: 0; }
 #talk .text { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #444 #000; padding-right: 10px; }
@@ -57,7 +57,7 @@ h2 { font-size: clamp(25px, 1.5vw + 12px, 35px); line-height: 1.08; font-weight:
 #controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 26px; padding: 6px 0 8px; min-height: 62px; }
 
 /* a handle on a line */
-.dial { display: grid; grid-template-columns: auto auto; gap: 0 14px; width: clamp(150px, 15vw, 230px); }
+.dial { display: grid; grid-template-columns: auto auto; gap: 0 14px; width: clamp(150px, 15vw, 230px); min-width: max-content; }
 .dial span { font-size: 15px; font-weight: 600; white-space: nowrap; }
 .dial output { justify-self: end; font-size: 15px; font-weight: 700; font-feature-settings: 'tnum'; white-space: nowrap; }
 .dial output[data-c='push'] { color: var(--push); } .dial output[data-c='wave'] { color: var(--wave); } .dial output[data-c='beat'] { color: var(--beat); }
@@ -91,7 +91,7 @@ h2 { font-size: clamp(25px, 1.5vw + 12px, 35px); line-height: 1.08; font-weight:
   #graph { height: 15dvh; flex: none; }
   #controls { gap: 2px 18px; min-height: 0; padding: 4px 0 6px; }
   .dial { width: calc(50vw - 26px); }
-  .dial.wide { width: auto; flex: 1; min-width: 180px; }
+  .dial.wide { width: auto; flex: 1; }
   .dial input { height: 32px; }
   header { padding-top: max(12px, env(safe-area-inset-top)); }
   #tools { gap: 14px; }
@@ -123,5 +123,8 @@ h2 { font-size: clamp(25px, 1.5vw + 12px, 35px); line-height: 1.08; font-weight:
 #sorry { position: fixed; inset: 0; background: var(--lamp); color: #000; display: grid; place-content: center; padding: 30px; gap: 12px; max-width: none; }
 #sorry p { max-width: 52ch; }
 
-#clock { position: absolute; left: var(--edge); top: 52px; color: #000; font-weight: 850; font-size: clamp(38px, 5vw, 84px); line-height: 1; letter-spacing: -.03em; font-feature-settings: 'tnum'; pointer-events: none; }
+/* the clock stands on the black stone: nothing else is ever there */
+#clock { position: absolute; left: var(--edge); bottom: clamp(5px, 1.2vh, 16px); color: #fff; pointer-events: none; display: flex; align-items: baseline; gap: .55em; }
+#clock b { font-weight: 850; font-size: clamp(34px, 4.6vh, 58px); line-height: 1; letter-spacing: -.03em; font-feature-settings: 'tnum'; }
+#clock span { font-weight: 600; font-size: clamp(15px, 1.15vw, 19px); line-height: 1.25; }
 #stats { position: absolute; right: var(--edge); bottom: 8px; color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; }

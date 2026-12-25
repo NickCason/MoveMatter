@@ -10,6 +10,7 @@ import { foresee, beat, ZETA } from './motion/slosh.js'
 import { MATTER } from './matter.js'
 import { IDEAS, HELD } from './ideas.js'
 import { bench } from './bench.js'
+import { Pace, EARLY } from './pace.js'
 
 const $ = (id) => document.getElementById(id),
   canvas = $('gl'),
@@ -18,15 +19,15 @@ const $ = (id) => document.getElementById(id),
 class App {
   constructor(gl) {
     this.stage = new Stage(gl, canvas)
-    let known = []
-    try { known = JSON.parse(sessionStorage.getItem('mm-pace')) || [] } catch {}
-    this.rig = new Rig(gl, this.stage, known)                                   // what this machine could do a moment ago
+    let known
+    try { known = JSON.parse(sessionStorage.getItem('mm-pace')) } catch {}
+    this.tempo = new Pace(known)                                                // what this machine could do a moment ago
+    this.rig = new Rig(gl, this.stage, this.tempo)
+    this.heed()
     this.strip = new Strip($('strip'))
     this.notes = new Notes($('notes'), this.stage)
     this.memory = new Map()
     this.seen = new Set(JSON.parse(store('seen') || '[]'))
-    this.scale = 1
-    this.slow = []
     Object.assign(IDEAS.at(-1), bench)
     this.menu()
     this.hands()
@@ -41,6 +42,8 @@ class App {
 
   // -------------------------------------------------- what the ideas use
 
+  /** The run to talk about: the last one that is over, even when the tank has been filled anew since. */
+  get run() { const r = this.rig.run; return r && r.told ? r : this.had || r }
   T1() { return beat(this.rig.water.L, this.rig.tank.depth) }
   tankNow() { return { L: this.rig.water.L, depth: this.rig.tank.depth, rim: this.rig.water.H } }
   memo(key, make) {
@@ -132,9 +135,10 @@ class App {
     clearTimeout(this._t)
     this._t = setTimeout(() => h.classList.remove('on'), 1900)
   }
-  clock(text) {
-    if (!this._clock) stageBox.append((this._clock = el('div', { id: 'clock' })))
-    this._clock.textContent = text || ''
+  clock(text, word = '') {
+    if (!this._clock) stageBox.append((this._clock = el('div', { id: 'clock' }, el('b'), el('span'))))
+    this._clock.firstChild.textContent = text || ''
+    this._clock.lastChild.textContent = text ? word : ''
   }
 
   // -------------------------------------------------- ideas and their pages
@@ -182,13 +186,13 @@ class App {
     this.heldAt = null
     this.changed = null
     this.felt = null
-    this.coach = null
+    this.coach = this.had = null
     r.goal = 0.4
     document.body.classList.toggle('bench', !!idea.bench)
     const std = { L: 0.4, H: 0.2, D: 0.16, depth: 0.12 }
     if (r.matter !== 'water' || Object.keys(std).some((k) => Math.abs(r.tank[k] - std[k]) > 1e-6)) { r.matter = 'water'; r.tank = { ...std }; this.memory.clear(); r.build() }
     idea.enter && idea.enter(this)
-    this.stage.write((k, m) => this.print(k, m, idea))
+    this.paper()
     $('controls').replaceChildren(...(idea.controls ? idea.controls(this) : []))
     this.strip._a = this.strip._h = 0
     this.fresh()
@@ -208,7 +212,7 @@ class App {
     k.letterSpacing = `${-0.012 * size * s}px`
     k.fillText(idea.wall, ...m(idea.flag ? -0.15 : 0, 0.112))
     if (idea.flag) {
-      const x = this.rig.goal, [a, b] = m(x, 0.052), [, t] = m(x, 0.345)
+      const x = (this.flag = this.flagX()), [a, b] = m(x, 0.052), [, t] = m(x, 0.345)
       k.fillRect(a - 0.0012 * s, t, 0.0024 * s, b - t)
       k.beginPath(); k.moveTo(a, t); k.lineTo(a + 0.062 * s, t + 0.021 * s); k.lineTo(a, t + 0.042 * s); k.closePath(); k.fill()
     }
@@ -249,6 +253,7 @@ class App {
   }
   /** Something has happened: a page that waited for it gives way to the next. */
   event(name) {
+    if (name === 'run' || name === 'told') this.had = this.rig.run
     if (this.P && this.P.wait === name && this.P.stay) this.say()
     else if (this.P && this.P.wait === name) this.turn(this.page + 1)
     else if (this.P && this.P.live !== undefined) this.refreshText()
@@ -265,6 +270,26 @@ class App {
       this.textBox.scrollTop = top
       this._sig = sig
     }
+  }
+
+  // -------------------------------------------------- the flag
+
+  /** How the stage is seen: how many metres fit across (W), how far away the eye is (d), and how much of the tank's way the camera goes along (k). */
+  lens() {
+    const { idea } = this, { L, H } = this.rig.water, tall = this.w < 700 ? 0.46 : 0.53, asp = this.w / this.h, wide = tall * asp,
+      zoom = Math.max(idea.held ? 0.8 : 1, (H + 0.30) / 0.5, idea.held ? (L + 0.03) / wide : idea.start === 0 ? (L + 0.24) / wide : 1), W = wide * zoom,
+      k = idea.endless ? 0 : Math.max(0, Math.min(1, 1 - (W / 2 - L / 2 - 0.09) / 0.4))
+    return { W, zoom, k, d: W / (2 * Math.tan(0.18)) / asp }
+  }
+  /** The flag is printed on the wall, 30 cm behind the tank. This is where it has to stand there to be seen right behind the middle of a tank that has arrived. */
+  flagX() {
+    const { k, d } = this.lens(), g = this.rig.goal, cam = g * k, z = d * 0.9945
+    return cam + ((g - cam) * (z + 0.30)) / z
+  }
+  /** Where in the tank the flag is seen just now: 0 at the rear wall, 1 at the front one. What counts is what one sees, not a number behind it. */
+  flagIn() {
+    const s = this.stage, x = this.rig.x, X = this.rig.water.L / 2, f = s.see(this.flag, 0.2, -0.30)[0], a = s.see(x - X, 0.2, 0)[0], b = s.see(x + X, 0.2, 0)[0]
+    return (f - a) / (b - a)
   }
 
   // -------------------------------------------------- hands
@@ -304,23 +329,30 @@ class App {
       this._k = setTimeout(() => r.release(), 450)
     })
   }
-  /** Has the hand brought the tank to the flag, and let it stand? */
+  /**
+   * Has the hand brought the tank to the flag, and let it stand? Anywhere will do as long as the flag is over the tank. Whoever has let go is taken at their word
+   * sooner than whoever still holds on, and whoever stops too early is told so.
+   */
   watchHand() {
     const h = this.handRun, r = this.rig
     if (!h || h.done || !this.idea.hand) return
     if (h.t0 === null) { if (r.moved) h.t0 = r.t; return }
     this.clock((r.t - h.t0).toFixed(1))
-    if (Math.abs(r.x - r.goal) < 0.028 && Math.abs(r.v) < 0.03) {
-      h.still = (h.still || 0) + 1
-      if (h.still > 10) {
-        const stop = r.t - h.still / 60
-        h.done = true
-        r.release()
-        this.taken = r.taken() || this.taken
-        r.run = { name: 'hand', move: null, t0: h.t0, T: stop - h.t0, stop, peak: Math.max(...r.log.front, ...r.log.rear), left: 0, calm: null, spilt0: 0, told: true }
-        this.event('run')
-      }
-    } else h.still = 0
+    if (Math.abs(r.v) > 0.025) { h.since = null; h.told = false; return }
+    h.since ??= r.t
+    const still = r.t - h.since, f = this.flagIn(), held = r.mode === 'hand'
+    if (held ? f > 0.14 && f < 0.86 && still > 0.7 : f > 0.01 && f < 0.99 && still > 0.2) {
+      h.done = true
+      r.release()
+      this.stage.grab = 0
+      this.taken = r.taken() || this.taken
+      const from = r.log.w.findIndex((t) => t >= h.t0), top = (a) => a.slice(Math.max(0, from)).reduce((m, x) => Math.max(m, x), 0)
+      r.run = { name: 'hand', move: null, t0: h.t0, T: h.since - h.t0, stop: h.since, peak: Math.max(top(r.log.front), top(r.log.rear)), left: 0, calm: null, spilt0: 0, told: true }
+      this.event('run')
+    } else if (!held && still > 0.6 && !h.told) {
+      h.told = true
+      this.toast(f >= 0.99 ? 'A little further: the flag has to stand over the tank' : 'Too far: back until the flag stands over the tank')
+    }
   }
 
   // -------------------------------------------------- every frame
@@ -328,19 +360,21 @@ class App {
   layout() {
     const w = stageBox.clientWidth, h = stageBox.clientHeight
     if (!w || !h) return
-    const d = Math.min(devicePixelRatio || 1, 2.2) * this.scale, k = Math.min(1, Math.sqrt(3.4e6 / (w * h * d * d)))
+    const d = Math.min(devicePixelRatio || 1, 2.2) * this.tempo.scale, k = Math.min(1, Math.sqrt(3.4e6 / (w * h * d * d)))
     canvas.width = Math.round(w * d * k)
     canvas.height = Math.round(h * d * k)
+    this.stage.ratio = d * k
     this.notes.fit(w, h)
     this.w = w
     this.h = h
+    if (this.idea && this.idea.flag && Math.abs(this.flagX() - this.flag) > 0.002) { clearTimeout(this._w); this._w = setTimeout(() => this.paper(), 90) } // another window, another line of sight
   }
+  paper() { this.stage.write((k, m) => this.print(k, m, this.idea)) }
   frame(real) {
     const r = this.rig, { idea } = this, now = performance.now()
     r.tick(real)
     // camera: as still as the window allows; where the whole track does not fit it goes along
-    const tall = this.w < 700 ? 0.46 : 0.53, asp = this.w / this.h, wide = tall * asp, L = r.water.L, H = r.water.H
-    const zoom = Math.max(idea.held ? 0.8 : 1, (H + 0.30) / 0.5, idea.held ? (L + 0.03) / wide : idea.start === 0 ? (L + 0.24) / wide : 1), W = wide * zoom, k = idea.endless ? 0 : Math.max(0, Math.min(1, 1 - (W / 2 - L / 2 - 0.09) / 0.4)), want = idea.endless ? 0 : r.x * k
+    const { W, zoom, k } = this.lens(), want = idea.endless ? 0 : r.x * k
     this.cam = this.cam == null ? want : this.cam + (want - this.cam) * Math.min(1, real * 11)
     this.stage.glow = this.cam
     this.stage.look(this.cam, 0.148 * zoom, W, 0.105, canvas.width, canvas.height)
@@ -360,12 +394,12 @@ class App {
     const run = r.run
     if (run) {
       if (run.move && !run.told && r.t > run.stop + 1.15) { run.told = true; idea.told && idea.told(this, run); this.event('told'); if (run.name === 'echo') this.event('echo'); if ((run.move.ease || 0) > 0.25) this.event('gentle'); if (this.hit) this.event('hit'); if (!this.P.wait) this.refreshText() }
-      if (run.name === 'hand') this.clock((run.calm != null ? run.T + run.calm : r.t - run.t0).toFixed(1))
+      if (run.name === 'hand') this.clock((run.calm != null ? run.T + run.calm : r.t - run.t0).toFixed(1), run.calm != null ? 'Calm. That was your whole move.' : 'The tank is there. The water isn’t done.')
     }
     if (this.held && r.t - this.heldAt > 1.9) this.event('held')
     if (this.rocking && r.t - this.since > 4) { this.since = r.t; this.tries.push([this.rhythm, r.size]); this.best = Math.max(this.best || 0, r.size) }
     if (this.rocking && !this.found && r.size > 0.04) { this.found = true; this.best = r.size; this.event('found') }
-    if (this.stats && now - (this._s || 0) > 500) { this._s = now; this.stats.textContent = `${(this.ms || 0).toFixed(1)} ms a picture, ${r.brisk ? 'long' : 'short'} steps, ${r.water.count.toLocaleString('en')} particles, ${canvas.width} x ${canvas.height}, spare ${Math.round((this.spare || 0) * 100)}%` }
+    if (this.stats && now - (this._s || 0) > 500) { this._s = now; this.stats.textContent = `${this.tempo.ms.toFixed(1)} ms a picture, ${r.brisk ? 'long' : 'short'} steps, ${this.stage.looks} ${this.stage.looks > 1 ? 'looks' : 'look'}, ${r.water.count.toLocaleString('en')} particles, ${canvas.width} x ${canvas.height}, early ${Math.round(this.tempo.spare * 100)}%` }
     if (!this._live || now - this._live > 260) { this._live = now; if (this.P && this.P.live) this.refreshText() }
     this.draw()
     this.nudgeHint()
@@ -393,35 +427,27 @@ class App {
     const { gl } = this.stage
     this.fences ||= []
     while (this.fences.length && gl.getSyncParameter(this.fences[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(this.fences.shift())
-    this.spare = (this.spare ?? 0) * 0.95 + (this.fences.length ? 0 : 0.05) // how often the card was done before the next picture was due
     return this.fences.length > 2
   }
   sent() {
-    const { gl } = this.stage
-    this.fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0))
+    const { gl } = this.stage, f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    this.fences.push(f)
     gl.flush()
+    if (!this.rig.asleep) setTimeout(() => this.tempo.early(!this.fences.includes(f) || gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED), EARLY)
   }
-  /** Keeps it fluid. It begins with long steps and takes short ones once the card has shown that it has time to spare. If even the long ones
-   *  are too much: fewer particles. Neither changes when the water does what. A coarser picture only after that. */
+  /** Tells the pace control how long the picture took, and does as it says. */
   pace(ms) {
-    const r = this.rig, L = this.slow
+    const r = this.rig, P = this.tempo
     if (r.asleep) return
-    L.push(ms)
-    const all = L.reduce((x, y) => x + y, 0)
-    if (L.length < 32 && (all < 1600 || L.length < 3)) return
-    const m = (this.ms = all / L.length)
-    L.length = 0
-    if (this.skip) return (this.skip = false)                                  // the first count after a change is not fair
-    const less = m > 110 ? 45000 : 140000, waiting = r.water.budget !== r.budget
-    if (r.brisk && !this.tried && m < 17.6 && this.spare > 0.75) { this.tried = true; r.brisk = false }     // time to spare: shorter steps, finer spray
-    else if (m > 19.5 && !r.brisk) r.brisk = true
-    else if (m > 27 && r.budget > less) r.budget = less                         // from the next fresh tank on: fewer, larger particles, the same beat
-    else if (m > 27 && this.scale > 0.62 && !waiting) { this.scale *= 0.86; this.layout() }
-    else return
-    this.skip = m < 110
-    if (m > 110 && r.water.budget !== r.budget && r.mode === 'rest') this.fresh()
-    try { sessionStorage.setItem('mm-pace', JSON.stringify([r.brisk, r.budget])) } catch {}
+    P.most = this.stage.ratio < 1.6 ? 4 : 2                                 // a fine screen needs fewer looks at each pixel
+    const what = P.tell(ms, r.water.budget !== r.budget)
+    if (!what) return
+    this.heed()
+    if (what === 'scale') this.layout()
+    if (what === 'budget' && P.ms > 110 && r.mode === 'rest') this.fresh()       // otherwise from the next fresh tank on
+    try { sessionStorage.setItem('mm-pace', JSON.stringify(P.kept)) } catch {}
   }
+  heed() { const { tempo: P, rig: r } = this; r.brisk = P.brisk; r.budget = P.budget; this.stage.looks = P.looks }
 }
 const sign = (m) => (m.track ? 'h' + m.track.length + (m.imp || []).map((i) => i[0].toFixed(3)) : m.steps.map((s) => s[0].toFixed(3) + ',' + s[1].toFixed(2)).join())
 function store(k, v) {
