@@ -5,6 +5,7 @@ import { Stage } from '../src/render/stage.js'
 import { MATTER } from '../src/matter.js'
 const c = document.getElementById('c'), gl = context(c, { antialias: true, depth: true })
 const stage = (window.stage = new Stage(gl, c)); let w, v = 0, x = 0, t = 0
+stage.looks = 4
 await document.fonts.load('900 40px Overpass')
 window.setup = ({ W, H, matter = 'water', tank = {}, words = 'Don’t spill it.', x0 = -0.4, at = 0.105, size = 0.15 }) => {
   c.width = W; c.height = H; w = window.water = new Water(gl, { ...tank, thick: MATTER[matter].thick }); stage.dye = MATTER[matter]; stage.setWater(w); x = x0; v = 0; t = 0

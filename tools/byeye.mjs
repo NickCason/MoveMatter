@@ -12,7 +12,7 @@ for (const [w, h] of sizes) {
     const g = PNG.sync.read(await p.screenshot({ clip: box })), s = g.width / box.width, dark = [], yellow = []
     for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) {
       const i = (y * g.width + x) * 4, [r, gr, bl] = [g.data[i], g.data[i + 1], g.data[i + 2]]
-      if ((w < 700 ? y > 36 * s && y < 50 * s : y > 44 * s && y < g.height * 0.27 && x > g.width * 0.3) && r + gr + bl < 150) dark.push(x)
+      if ((w < 700 ? y > 45 * s && y < 58 * s : y > 44 * s && y < g.height * 0.27 && x > g.width * 0.3) && r + gr + bl < 150) dark.push(x)
       if (r > 190 && gr > 140 && bl < 70 && y > g.height * 0.5) yellow.push(x)
     }
     dark.sort((a, c) => a - c); yellow.sort((a, c) => a - c)

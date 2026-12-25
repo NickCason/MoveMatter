@@ -389,7 +389,8 @@ void main(){
   vec3 n=normalize(vec3(-g*.9,1.));
   float c=n.z,F=1.-c;F=F*F*F*F*F;F=.03+.97*F;
   vec3 r=reflect(d,n),b=normalize(d-vec3(n.xy,0.)*.62);
-  vec3 lit=mix(lamp(p.xy)*(.34+.66*smoothstep(-.75,.0,b.y)),world(p,b,uLod+1.2),.15+.85*melt/1.9);   // a drop by itself is too small to show the print
+  // a drop by itself is too small to show the print; a crowd shows it, but not the hard line where the wall ends
+  vec3 lit=mix(lamp(p.xy)*(.34+.66*smoothstep(-.75,.0,b.y)),world(p,b,uLod+1.2),(.15+.85*melt/1.9)*smoothstep(.0,.09,onWall(p,b).y));
   vec3 col=uMetal>.5?chrome(p,r)*uBody:lit*exp(-uDye*min(t*.0026,.2))*(1.-.42*(1.-c))*(1.-F)+chrome(p,r)*F*.8;
   if(uMetal<.5)col=mix(col,lamp(p.xy)*exp(-uDye*min(t*.0026,.2)),.3);          // light that has gone round inside
   col=mix(col,uBody*lamp(p.xy)*.85,min(uMilk*t*.004,1.));

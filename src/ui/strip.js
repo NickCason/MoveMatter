@@ -22,8 +22,9 @@ export class Strip {
   }
   _begin() {
     const { k, d } = this
+    k.setTransform(1, 0, 0, 1, 0, 0)
+    k.clearRect(0, 0, this.c.width, this.c.height) // in pixels: on a screen at 125% the last row is only half a row of the page
     k.setTransform(d, 0, 0, d, 0, 0)
-    k.clearRect(0, 0, this.w, this.h)
     k.lineJoin = k.lineCap = 'round'
     k.font = '600 14px Overpass'
     k.textBaseline = 'middle'

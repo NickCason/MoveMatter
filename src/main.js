@@ -212,7 +212,7 @@ class App {
     k.letterSpacing = `${-0.012 * size * s}px`
     k.fillText(idea.wall, ...m(idea.flag ? -0.15 : 0, 0.112))
     if (idea.flag) {
-      const x = (this.flag = this.flagX()), [a, b] = m(x, 0.052), [, t] = m(x, 0.345)
+      const x = (this.flag = this.flagX()), [a, b] = m(x, 0.052), [, t] = m(x, (this.flagTop = this.flagY()))
       k.fillRect(a - 0.0012 * s, t, 0.0024 * s, b - t)
       k.beginPath(); k.moveTo(a, t); k.lineTo(a + 0.062 * s, t + 0.021 * s); k.lineTo(a, t + 0.042 * s); k.closePath(); k.fill()
     }
@@ -286,6 +286,11 @@ class App {
     const { k, d } = this.lens(), g = this.rig.goal, cam = g * k, z = d * 0.9945
     return cam + ((g - cam) * (z + 0.30)) / z
   }
+  /** How high it hangs: over the tank, and where the stage is low, below the line with the buttons. */
+  flagY() {
+    const { W, zoom } = this.lens(), s = this.stage.look(0, 0.148 * zoom, W, 0.105, this.w, this.h), a = s.see(0, 0.1, -0.30)[1], b = s.see(0, 0.3, -0.30)[1]
+    return Math.max(0.292, Math.min(0.345, 0.1 + ((44 / this.h - a) / (b - a)) * 0.2))
+  }
   /** Where in the tank the flag is seen just now: 0 at the rear wall, 1 at the front one. What counts is what one sees, not a number behind it. */
   flagIn() {
     const s = this.stage, x = this.rig.x, X = this.rig.water.L / 2, f = s.see(this.flag, 0.2, -0.30)[0], a = s.see(x - X, 0.2, 0)[0], b = s.see(x + X, 0.2, 0)[0]
@@ -304,7 +309,9 @@ class App {
       if (!near && e.pointerType === 'mouse') return
       if (this.handRun && this.handRun.done) return this.toast('Press “Start again” for another go')
       if (r.run && r.run.name === 'arrive') r.run = null
-      on = { id: e.pointerId, x: e.clientX, s: r.s, k: Math.max(1 / px(), 0.8 / (0.7 * q.width)) }
+      // Where the track is longer than the screen the tank goes further than the finger: just so far that what is left of the way fits into what is left of the screen.
+      const left = r.goal - r.s, room = Math.max(90, (left > 0 ? q.right - e.clientX : e.clientX - q.left) - 26)
+      on = { id: e.pointerId, x: e.clientX, s: r.s, k: Math.max(1 / px(), (Math.abs(left) * 1.06) / room) }
       box.setPointerCapture(e.pointerId)
       box.classList.add('grabbing')
       r.grab()
@@ -367,7 +374,7 @@ class App {
     this.notes.fit(w, h)
     this.w = w
     this.h = h
-    if (this.idea && this.idea.flag && Math.abs(this.flagX() - this.flag) > 0.002) { clearTimeout(this._w); this._w = setTimeout(() => this.paper(), 90) } // another window, another line of sight
+    if (this.idea && this.idea.flag && Math.abs(this.flagX() - this.flag) + Math.abs(this.flagY() - this.flagTop) > 0.002) { clearTimeout(this._w); this._w = setTimeout(() => this.paper(), 90) } // another window, another line of sight
   }
   paper() { this.stage.write((k, m) => this.print(k, m, this.idea)) }
   frame(real) {
@@ -388,6 +395,7 @@ class App {
       if (m.length > 1) { const t = m.at(-1) - m.at(-2); show.tick = r.t - m.at(-1); show.tickText = `${t.toFixed(2)} s`; const n = Math.min(4, m.length - 1); this.felt = (m.at(-1) - m.at(-1 - n)) / n; if (m.length > 3 && !this._b) { this._b = true; this.event('beats') } } else { show.tick = null; this._b = false }
       if (this.nudges && this.nudges.size > 1 && m.length > 2) this.event('both')
     }
+    if (idea.hand && !(this.handRun && this.handRun.done)) show.flag = this.flag
     this.notes.draw(r, show, real)
     this.watchHand()
     if (r.run && r.run.name === 'arrive' && (this.touched || r.mode === 'rest')) r.run = null

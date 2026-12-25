@@ -45,12 +45,16 @@ export class Notes {
   }
   draw(rig, show, dt) {
     const { k } = this, { water: w, x } = rig, X = w.L / 2, Z = w.D / 2, rest = BASE + rig.level, dark = this.stage.dye.dark
-    k.clearRect(0, 0, this.w, this.h)
+    k.save(); k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, this.c.width, this.c.height); k.restore()
     const small = this.w < 700 ? 14 : 17
     if (show.level) {                                                            // where it stands when nothing happens
       k.strokeStyle = INK; k.globalAlpha = 0.55; k.lineWidth = 1.5
       for (const s of [-1, 1]) { const [a, b] = this.at(x + s * X, rest, Z), [c] = this.at(x + s * (X + 0.018), rest, Z); k.beginPath(); k.moveTo(a, b); k.lineTo(c, b); k.stroke() }
       k.globalAlpha = 1
+    }
+    if (show.flag != null) {                                                     // still out of sight: that way
+      const [a, b] = this.at(show.flag, 0.324, -0.30), y = Math.max(b, 72), e = this.w - 14
+      if (a > this.w - 4) { this.text('flag', e - 27, y, INK, small, 'right'); this.arrow(e - 21, y, e, y, INK, 3.5) }
     }
     if (show.crest) {
       // the last high water at each wall, for a moment
