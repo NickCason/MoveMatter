@@ -1,73 +1,59 @@
-# MoveMatter
+# Move Matter
 
-A browser simulator that shows how liquid or granular material moves inside a container riding on a motion-controlled axis.
+Nine small experiments with a tank of water that show why things slosh, spill and lurch when they are moved, and how machines move them so that they don't. It runs in the browser, on a phone too: https://nickcason.github.io/MoveMatter/
 
 ## What it is
 
-MoveMatter lets you write a motion program (a list of moves and delays), choose a container and a material, and watch what the material does when the container follows that program: slosh, lag, agitation and settling. Next to the animation it plots the container's position, velocity and acceleration against time. The design spec names engineers and operators as the audience. It is entirely client-side. There is no backend.
+A glass tank of water stands on a rail in front of a wall of light. You carry it, push it, nudge it and rock it. Each experiment works the same way: something happens first, then the page says what happened and why, in plain words and with the numbers of *your* run, and only at the end comes the word engineers use for it, and where you have met it in real life.
 
-## What it does
+1. **Carry it.** The clock stops when the water does, not when you do. (Settling time.)
+2. **Which way is down.** Push steadily and the water leans. Speed does nothing to it, only a change of speed does. (Acceleration.)
+3. **The lurch.** The same push, all at once or little by little. (Jerk.)
+4. **It keeps time.** Big wave or small, water or mercury: the same beat. (Natural frequency.)
+5. **In time.** Five millimetres of rocking make an eighty millimetre wave. (Resonance.)
+6. **Push twice.** Two half pushes, half a beat apart, and the waves cancel. (Input shaping.)
+7. **Your own hand.** The move you made by hand, played again with an echo, lands flat.
+8. **Fool it.** What happens when the machine believes the wrong thing about the tank. (Robustness.)
+9. **The bench.** Every handle at once. After each run it says what happened, why, and what else you could change; each suggestion has just been worked out for your tank and your move, and is a button that tries it. It can also look for the quickest move that arrives calm, and hand you the move as a table.
 
-- **Motion program editor.** An ordered list of moves and delays. Rows can be added, removed and reordered by dragging.
-- **Move parameters.** Signed displacement (negative reverses), max velocity, acceleration, deceleration, accel jerk and decel jerk. The profile type is trapezoidal, S-curve (jerk-limited) or constant velocity. Jerk fields are only active for S-curve.
-- **Short moves.** A move too short to reach full speed falls back to a triangle (trapezoidal) or a reduced peak velocity (S-curve). For S-curve rows the editor shows the velocity and acceleration values that are actually achievable.
-- **Track awareness.** Each row shows where the move starts and how much travel remains, and flags a move that overflows the axis (axis length minus container width).
-- **Validation.** Run is blocked by a max velocity or delay duration of zero or less, by acceleration or deceleration of zero or less (except on constant-velocity moves), and by jerk of zero or less on S-curve moves. A zero displacement gives a warning only, and net travel beyond the axis length shows an over-travel banner.
-- **Container and material.** Width, height, fill percent and wall thickness. Material presets: water, oil (with a viscosity slider), dry powder and granular.
-- **Run, replay and plots.** Run computes the whole simulation first ("Computing..."), then replays it. Play, pause, stop, a time scrubber, speed from 0.25x to 4x, and loop. When a run ends the material animates to rest.
-- **Profile plots.** Position, velocity and acceleration charts (Recharts) with a playhead line.
-- **Files.** New, Open, Save and Save As, using a `.movematter.json` file (format version 1) through the browser's download and file-input APIs.
-- **Display.** Light and dark theme (remembered), and a Presentation mode that hides the editor and enlarges the viewport and plots.
+On a phone there is one more: **In your hand**, where the phone itself is the tank.
 
 ## How it works
 
-- `src/sim/motionInterpolator.ts` builds a position, velocity and acceleration function of time for each move (trapezoidal, constant, and a seven-phase S-curve) and chains moves and delays into one compiled program.
-- `src/sim/pbdSolver.ts` steps the particles. Despite the file name it uses SPH-style kernels (poly6 density, spiky pressure, viscosity Laplacian), gravity, an inertial force opposite to the container's acceleration, wall restitution and friction, and a hard-sphere overlap correction. It runs three sub-steps per 1/60 s frame.
-- `src/sim/simLoop.ts` runs the solver over the full program once on Run, stores every frame in a packed `Float32Array`, derives the plot data (about 300 points), then replays frames by playhead time. A 120-tick settling pass draws the idle state, and a separate settling loop runs after playback ends.
-- `src/sim/renderer.ts` and `src/components/SimViewport.tsx` draw the track, container and particles with PixiJS. Liquids are blurred and alpha-thresholded to look like a continuous fluid. Granular materials are drawn as separate circles.
-- `src/store/` is a Zustand store split into program, playback, sim and UI slices, plus container and material.
+- **The water is simulated**, in three dimensions, on the graphics card, in plain WebGL 2: about 250,000 particles and a staggered grid (APIC/FLIP), a pressure solve with Chebyshev acceleration, a free surface placed to a fraction of a cell, and a second solve that keeps the volume. It knows nothing about the lessons. `src/sim/`
+- **It is checked against the textbook.** The beat of a tank follows from its length and depth, `T = 2π / √(g k tanh(k h))` with `k = π / L`. In tanks from 200 to 800 mm long, filled 40 mm and deeper, the simulated water keeps to that within about 1 %; small waves in the smallest tank are 4 % off, and so is anything where the wave is no longer small beside the depth, which the formula does not cover. The lean under a steady push is within 3 %. `tools/bench.mjs`, `tools/tanks.mjs`
+- **A quick model runs beside it**: the first three waves of a rectangular tank as damped oscillators. It draws the dotted forecasts and answers every "what if" in a fraction of a millisecond. It is good for small and middling waves; big ones climb higher than it says, and the page shows both. `src/motion/slosh.js`
+- **Moves are exact.** A move is a list of steps in acceleration or in how fast that changes; easing and shaping are operations on that list. `src/motion/move.js`
+- **The picture** is drawn by following one path of light per pixel through glass and water to the printed wall behind it. `src/render/`
+- No libraries, no server, nothing is sent anywhere. The page is about 45 kB of code and one font.
 
-## How to run it
+### What is not real
 
-```bash
+The simulated water comes to rest a little sooner than clean water in a real glass tank would, spray is coarser than in life, and there is no surface tension. Honey is as thick as honey; coffee and mercury differ from water in looks only, which for sloshing is very nearly true.
+
+## Running it
+
+```
 npm install
-npm run dev          # Vite dev server (http://localhost:5173)
-npm run build        # tsc -b && vite build
-npm run preview      # serve the production build
-npm run lint         # eslint
-npm test             # vitest unit tests (watch mode in a terminal)
-npm run test:e2e     # Playwright; starts the dev server itself
+npm run dev        # http://127.0.0.1:5330
+npm test           # the moves, the quick model, the coach
+npm run build      # into dist/
 ```
 
-Playwright needs its Chromium browser installed first.
-
-## Configuration
-
-- `src/sim/materialPresets.ts`: the six solver parameters per material (rest density, pressure stiffness, viscosity, restitution, friction, particle radius).
-- Defaults in `src/store/`: axis length 600 mm, container 200 x 100 mm, 60% fill, 5 mm wall, water.
-- Solver constants in `src/sim/pbdSolver.ts` and `src/sim/simLoop.ts`: gravity (4000 mm/s2, raised so the slosh is visible), sub-steps, frame rate, settling thresholds.
-- Browser `localStorage` key `movematter-theme`.
-- The GitHub Pages workflow builds with `--base=/MoveMatter/`.
-
-## Layout
+With a graphics card and a server on the source folder (`node tools/serve.mjs . 5330`):
 
 ```
-src/App.tsx, main.tsx      app entry
-src/components/            AppShell, Header, FileMenu, ProgramEditorPanel,
-                           MoveList/MoveRow/DelayRow, ContainerConfigPanel,
-                           MaterialSelector, SimViewport, ProfilePlots, PlaybackBar
-src/sim/                   motionInterpolator, pbdSolver, simLoop, renderer, materialPresets
-src/store/                 Zustand slices
-src/types/index.ts         data model (including the saved file shape)
-src/utils/validation.ts    program validation
-src/__tests__/             vitest unit tests (42)
-e2e/basic-flow.spec.ts     Playwright tests (11)
-docs/superpowers/          design specs and implementation plans
-.github/workflows/         GitHub Pages deploy
+node tools/bench.mjs all     # calm, ringing, leaning, against the textbook
+node tools/tanks.mjs         # eight different tanks
+node tools/moves.mjs         # planned moves in the water, beside the forecast
+node tools/pace.mjs          # time to the first picture, frame times
 ```
 
-## Status
+## Sources
 
-A working first version. The repo has 66 commits, all between 2026-04-14 and 2026-04-15; the last is "fix: address 3 important issues from final review" on 2026-04-15. A workflow deploys the build to GitHub Pages on each push to `main`; the repo does not state the resulting URL.
-
-Not built, though present in the code or the design spec: a `custom` material type exists in the data model with no editor, the active-step highlight is computed during playback but no component shows it, and the spec's stretch features (second axis, cam-profile input, comparison mode, export of plots or video) are absent. `index.html` points at a `/favicon.svg` that is not in the repo.
+- Tank trucks: [New York State Commercial Driver's Manual, section 8](https://dmv.ny.gov/brochure/cdl10sec08.pdf)
+- Lake Geneva's 73 minutes: F.-A. Forel, in [Seiche](https://en.wikipedia.org/wiki/Seiche)
+- Coffee: H. C. Mayer and R. Krechetnikov, [Walking with coffee: Why does it spill?](https://doi.org/10.1103/PhysRevE.85.046117), Phys. Rev. E 85, 046117 (2012)
+- Pushing twice: [Input shaping](https://en.wikipedia.org/wiki/Input_shaping); in printers, [Klipper's manual](https://www.klipper3d.org/Resonance_Compensation.html)
+- The solver leans on published methods: APIC (Jiang et al. 2015), the ghost fluid method for free surfaces (Enright et al. 2003), particle surfaces after Zhu and Bridson (2005)
+- Typeface: [Overpass](https://github.com/RedHatOfficial/Overpass), SIL Open Font License

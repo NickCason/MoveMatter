@@ -1,4 +1,9 @@
-node_modules/
-dist/
-.superpowers/
-.worktrees/
+node_modules
+dist
+shots
+scratch
+*.log
+scratch-vite.log
+.vite.pid
+scratch*
+local

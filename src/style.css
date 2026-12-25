@@ -1,0 +1,127 @@
+@font-face { font-family: Overpass; src: url('/font/overpass.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+
+/* Each colour is one thing, everywhere: red is the push, blue the water, green its beat, yellow whatever can be taken hold of. */
+:root {
+  --lamp: #f3f6f4; --ink: #000; --paper: #fff; --quiet: #a9b0b3; --line: #2c3032;
+  --grab: #ffc800; --push: #ff5b45; --wave: #57a9ff; --beat: #3fce86;
+  --edge: clamp(16px, 2.4vw, 44px);
+}
+* { box-sizing: border-box; margin: 0; }
+html { height: 100%; background: #000; color: #fff; font: 400 17px/1.45 Overpass, system-ui, sans-serif; font-feature-settings: 'tnum' 0; -webkit-text-size-adjust: 100%; }
+body { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--grab); outline-offset: 3px; border-radius: 4px; }
+
+/* the stage */
+#stage { position: relative; min-height: 0; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; background: var(--lamp); }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#gl { opacity: 0; }
+#notes { pointer-events: none; }
+#stage.can-grab { cursor: grab; }
+#stage.grabbing { cursor: grabbing; }
+header { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 16px var(--edge); color: var(--ink); pointer-events: none; }
+h1 { font-size: 21px; font-weight: 800; letter-spacing: -0.012em; }
+#tools { display: flex; gap: 20px; pointer-events: auto; }
+#tools button { font-weight: 600; font-size: 15px; padding: 6px 0; border-bottom: 2px solid transparent; }
+#tools button[aria-pressed='true'] { border-color: #000; }
+#hint { position: absolute; left: 0; top: 0; color: #000; font-weight: 700; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+#hint.on { opacity: 1; }
+
+/* below it, on black: what is said, and what can be done */
+#panel { display: grid; grid-template-columns: minmax(330px, 33rem) minmax(0, 1fr); gap: 0 clamp(28px, 4vw, 84px); padding: 14px var(--edge) 6px; height: clamp(286px, 40vh, 400px); background: #000; }
+body.bench #panel { height: clamp(330px, 50vh, 520px); }
+#talk { display: flex; flex-direction: column; min-height: 0; }
+#talk .text { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #444 #000; padding-right: 10px; }
+h2 { font-size: clamp(25px, 1.5vw + 12px, 35px); line-height: 1.08; font-weight: 800; letter-spacing: -0.018em; margin-bottom: .38em; text-wrap: balance; }
+#talk p { max-width: 62ch; margin-bottom: .6em; text-wrap: pretty; }
+#talk .from { color: var(--quiet); font-size: 14px; }
+.n { font-weight: 700; font-feature-settings: 'tnum'; white-space: nowrap; }
+.push { color: var(--push); } .wave { color: var(--wave); } .beat { color: var(--beat); } .speed { color: #fff; }
+.term { background: #fff; color: #000; font-weight: 800; padding: .06em .34em 0; border-radius: 3px; white-space: nowrap; }
+.steps { display: flex; align-items: center; gap: 20px; padding: 10px 0 6px; min-height: 58px; }
+
+/* a road sign: yellow, with its black line just inside the edge */
+.go { background: var(--grab); color: #000; font-weight: 800; border-radius: 8px; padding: 9px 19px 7px; box-shadow: inset 0 0 0 2.5px var(--grab), inset 0 0 0 4.5px #000; min-height: 44px; }
+.go:hover { background: #ffd634; box-shadow: inset 0 0 0 2.5px #ffd634, inset 0 0 0 4.5px #000; }
+.go:active { transform: translateY(1px); }
+.plain { font-weight: 600; border-bottom: 2px solid #666; padding: 4px 0 1px; min-height: 32px; }
+.plain:hover { border-color: #fff; }
+.plain[aria-pressed='true'] { border-color: var(--grab); color: var(--grab); }
+.go:disabled, .plain:disabled { opacity: .35; cursor: default; }
+
+#work { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#graph { flex: 1; min-height: 0; position: relative; }
+#strip { position: absolute; inset: 0; width: 100%; height: 100%; }
+#controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 26px; padding: 6px 0 8px; min-height: 62px; }
+
+/* a handle on a line */
+.dial { display: grid; grid-template-columns: auto auto; gap: 0 14px; width: clamp(150px, 15vw, 230px); }
+.dial span { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.dial output { justify-self: end; font-size: 15px; font-weight: 700; font-feature-settings: 'tnum'; white-space: nowrap; }
+.dial output[data-c='push'] { color: var(--push); } .dial output[data-c='wave'] { color: var(--wave); } .dial output[data-c='beat'] { color: var(--beat); }
+.dial input { grid-column: 1 / -1; appearance: none; -webkit-appearance: none; width: 100%; height: 34px; background: transparent; cursor: grab; touch-action: pan-y; }
+.dial input::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(90deg, #fff var(--at, 50%), #555 var(--at, 50%)); }
+.dial input::-moz-range-track { height: 3px; background: linear-gradient(90deg, #fff var(--at, 50%), #555 var(--at, 50%)); }
+.dial input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 20px; margin-top: -8.5px; border: 0; border-radius: 5px; background: var(--grab); }
+.dial input::-moz-range-thumb { width: 30px; height: 20px; border: 0; border-radius: 5px; background: var(--grab); }
+.pick { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: center; }
+.pick b { font-size: 15px; font-weight: 600; margin-right: 2px; }
+.ifs { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; margin: 2px 0 8px; }
+.ifs button { text-align: left; padding: 5px 0; line-height: 1.3; }
+.ifs button u { text-decoration-color: var(--grab); text-decoration-thickness: 2px; text-underline-offset: 4px; font-weight: 700; }
+.sum { font-size: 18px; line-height: 1.9; }
+.sum .f { display: inline-grid; vertical-align: middle; text-align: center; line-height: 1.3; margin: 0 .2em; }
+.sum .f > :first-child { border-bottom: 1.5px solid #fff; padding: 0 .3em; }
+.sum .f > :last-child { padding: .12em .3em 0; }
+
+/* the nine, in their order */
+#ideas { display: flex; gap: 2px clamp(10px, 1.5vw, 30px); align-items: center; padding: 6px var(--edge) max(12px, env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none; background: #000; }
+#ideas button { color: var(--quiet); font-weight: 600; font-size: 15px; padding: 8px 0 5px; white-space: nowrap; border-bottom: 3px solid transparent; }
+#ideas button:hover { color: #fff; }
+#ideas button[aria-current='step'] { color: #fff; border-color: var(--grab); }
+#ideas button.seen::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--wave); margin-right: 7px; vertical-align: 1px; }
+
+@media (max-width: 860px) {
+  html { font-size: 16.5px; }
+  body { grid-template-rows: 37dvh minmax(0, 1fr) auto; }
+  #panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; min-height: 0; padding-top: 4px; }
+  #work { order: -1; }
+  #graph { height: 15dvh; flex: none; }
+  #controls { gap: 2px 18px; min-height: 0; padding: 4px 0 6px; }
+  .dial { width: calc(50vw - 26px); }
+  .dial.wide { width: auto; flex: 1; min-width: 180px; }
+  .dial input { height: 32px; }
+  header { padding-top: max(12px, env(safe-area-inset-top)); }
+  #tools { gap: 14px; }
+  h2 { font-size: 25px; }
+  .steps { padding: 4px 0; min-height: 50px; }
+  #talk .text { padding-right: 0; }
+  #ideas button { padding-top: 6px; }
+  /* the bench has too many handles for one screen: there everything below the stage scrolls */
+  body.bench #panel { display: block; height: auto; overflow-y: auto; }
+  body.bench #talk .text { overflow: visible; }
+  body.bench #graph { height: 17dvh; }
+}
+@media (max-height: 620px) and (min-width: 861px) { #panel { height: 46vh; } }
+/* a phone on its side: the stage on the left, the words on the right */
+@media (max-height: 480px) and (orientation: landscape) {
+  body { grid-template-columns: 54vw minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #panel, body.bench #panel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; padding: 8px 16px 0; }
+  body.bench #panel { display: block; overflow-y: auto; }
+  #work { order: -1; }
+  #graph, body.bench #graph { height: 21vh; flex: none; }
+  #controls { padding: 2px 0 4px; min-height: 0; gap: 2px 16px; }
+  .dial { width: 42%; }
+  h2 { font-size: 21px; }
+  #talk p { font-size: 15px; line-height: 1.36; }
+  .steps { min-height: 44px; padding: 2px 0; }
+  #ideas { grid-column: 1 / -1; padding-top: 0; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#sorry { position: fixed; inset: 0; background: var(--lamp); color: #000; display: grid; place-content: center; padding: 30px; gap: 12px; max-width: none; }
+#sorry p { max-width: 52ch; }
+
+#clock { position: absolute; left: var(--edge); top: 52px; color: #000; font-weight: 850; font-size: clamp(38px, 5vw, 84px); line-height: 1; letter-spacing: -.03em; font-feature-settings: 'tnum'; pointer-events: none; }
+#stats { position: absolute; right: var(--edge); bottom: 8px; color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; }

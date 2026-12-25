@@ -1,13 +1,45 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MoveMatter</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Move Matter</title>
+    <meta name="description" content="Nine small experiments with a tank of water that show why things slosh, spill and lurch when they are moved, and how machines move them so that they don’t." />
+    <meta property="og:title" content="Move Matter" />
+    <meta property="og:description" content="Why things slosh, spill and lurch when they are moved, and how machines move them so that they don’t. Nine experiments with a tank of water." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://nickcason.github.io/MoveMatter/" />
+    <meta property="og:image" content="https://nickcason.github.io/MoveMatter/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="./font/overpass.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <main id="stage" aria-label="A glass tank of water on a rail, in front of a wall of light">
+      <canvas id="gl"></canvas>
+      <canvas id="notes" aria-hidden="true"></canvas>
+      <header>
+        <h1>Move Matter</h1>
+        <div id="tools"></div>
+      </header>
+      <p id="hint" aria-hidden="true"></p>
+    </main>
+    <section id="panel">
+      <article id="talk" aria-live="polite">
+        <div class="text">
+          <h2>Carry the water to the flag.</h2>
+          <p>Take hold of the yellow grip and move the tank. Be quick about it, but the clock only stops when the water does.</p>
+        </div>
+      </article>
+      <div id="work">
+        <div id="graph"><canvas id="strip" role="img" aria-label="Push, speed and water height over time"></canvas></div>
+        <div id="controls"></div>
+      </div>
+    </section>
+    <nav id="ideas" aria-label="The nine ideas"></nav>
+    <script type="module" src="./src/main.js"></script>
+    <noscript>This page is an experiment with moving water. It needs JavaScript.</noscript>
   </body>
 </html>
