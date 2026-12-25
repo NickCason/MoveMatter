@@ -8,7 +8,7 @@ const click = (p, t) => p.evaluate((t) => [...document.querySelectorAll('button'
 /** Carries the tank to the flag the way a hurried hand does, in T seconds, and then waits. */
 const carry = (p, T, wait) => p.evaluate(([T, wait]) => { const r = app.rig; app.fresh(); return new Promise((d) => setTimeout(async () => { await go(0.3); r.grab(); app.handRun = { t0: null }; await go(T, (t) => { const s = Math.min(1, t / T); r.drag(r.start + 0.8 * s * s * (3 - 2 * s)) }); await go(wait); d() }, 500)) }, [T, wait])
 let p
-p = await page('carry'); await carry(p, 0.72, 0.17); await shot(p, 'movematter')
+p = await page('carry'); await carry(p, 0.92, 0.13); await shot(p, 'movematter')
 p = await page('carry'); await carry(p, 1.0, 2.2); await shot(p, 'page-carry')
 const run = async (p, s, t = 'Go') => { await click(p, t); await p.waitForTimeout(500); await p.evaluate((s) => go(s), s) }
 p = await page('lurch'); await run(p, 6.2); await slide(p, 'The push comes on', 0.84); await run(p, 6.4); await shot(p, 'page-lurch')
